@@ -32,89 +32,32 @@ import java.util.List;
 
 @Mod.EventBusSubscriber(modid = MovesLikeMafuyu.MODID, value = Dist.CLIENT)
 public class SlideEvent {
-    private static double timer;
-    private static int air_timer;
     public static int cooldown;
-    public static int dap_times;
-    public static double dap_motion = 1;
-    private static boolean canDap = false;
-    private static boolean dap_refreshed = false;
     private static long lastKnockTime = 0;
     private static long lastShiftPressTime;
     private static CameraType storedCameraType;
     @SubscribeEvent
     public static void slideAction(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
         Player player = event.player;
         if (!player.isLocalPlayer() || player.isSpectator()) return;
         Options options = Minecraft.getInstance().options;
 
-        if (cooldown > 0 && cooldown <= MoveAttributeResolver.getInt(player, MoveAttribute.SLIDE_COOLDOWN)) {
+        if (player.getTags().contains("slide")) {
+            if (storedCameraType != null) options.setCameraType(storedCameraType);
+            options.keyShift.setDown(true);
+            if (player.isInWater() || SlideMomentum.finished()) cancel(player);
+            return;
+        }
+
+        SlideMomentum.trackRunUp(player);
+
+        if (cooldown > 0) {
             cooldown--;
-            double speed = player.getDeltaMovement().length();
-            if (!player.isSprinting()) cooldown--;
-            if (player.getSpeed() > 0 && player.getSpeed() < 0.15) cooldown--;
-            if (speed < 0.05) cooldown--;
             return;
         }
 
         if (canSlide(player)) KeyPrompts.show(options.keyShift.getKey().toString(), "smartkeyprompts.moveslikemafuyu.slide");
-        if (canRefreshDap(player)) KeyPrompts.show(options.keyJump.getKey().toString(), "smartkeyprompts.moveslikemafuyu.dap");
-
-        if (player.getTags().contains("slide")) {
-            if (storedCameraType != null) options.setCameraType(storedCameraType);
-            if (player.getDeltaMovement().length() < 0.1) {
-                cancel(player);
-                return;
-            }
-            options.keyShift.setDown(true);
-            Vec3 motion = player.getDeltaMovement();
-            Vec3 lookDirection = player.getLookAngle();
-            if (dap_times == MoveAttributeResolver.getInt(player, MoveAttribute.DAP_TIMES) && player.isInWater() && !canDap) {
-                dap_times--;
-                player.setDeltaMovement(
-                    motion.add(0, MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_INITIAL_DAP_VERTICAL_BOOST), 0)
-                );
-            }
-            else if (player.isInWater() && canDap && Config.enable("Dap")) {
-//                System.out.print("canDap = false;\n");
-                canDap = false;
-                dap_times--;
-                player.setDeltaMovement(
-                    motion.add(0, MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_DAP_VERTICAL_BOOST) * dap_motion, 0)
-                );
-                dap_motion *= MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_DAP_MOTION_DECAY);
-            }
-            if (!player.onGround() && !player.isInWater()) {
-                if (dap_times > 0 && dap_times != MoveAttributeResolver.getInt(player, MoveAttribute.DAP_TIMES) && !canDap) {
-                    canDap = true;
-                    dap_refreshed = false;
-                    player.setDeltaMovement(
-                        motion.add(
-                                lookDirection.x * MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_AIR_FORWARD_BOOST),
-                                0,
-                                lookDirection.z * MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_AIR_FORWARD_BOOST)
-                        )
-                    );
-                }
-                // 仅增加下坠
-                player.setDeltaMovement(
-                    player.getDeltaMovement().add(0, MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_AIR_FALL_ACCELERATION), 0)
-                );
-                air_timer--;
-                if (Config.enable("SlideRepeat")) timer = MoveAttributeResolver.getInt(player, MoveAttribute.SLIDE_DURATION);
-            } else {
-                // 在地上滑行
-                air_timer = MoveAttributeResolver.getInt(player, MoveAttribute.SLIDE_AIR_DURATION); // 落地重置滞空时间
-                if (player.level().getBlockState(player.blockPosition().below()).is(BlockTags.ICE)) timer += 0.5;
-                timer--;
-                if (player.getDeltaMovement().y > 0) {
-                    timer -= 2;
-                }
-            }
-            if (timer <= 0 || air_timer <= 0) {
-                cancel(player);
-            }
-        }
     }
     @SubscribeEvent
     public static void onAction(InputEvent.Key event) {
@@ -187,29 +130,18 @@ public class SlideEvent {
     public static void startSlide(Player player, Vec3 direction) {
         Options options = Minecraft.getInstance().options;
         if (!Config.enable("Slide") || cooldown > 0 || player.getTags().contains("slide")) return;
-        timer = MoveAttributeResolver.getInt(player, MoveAttribute.SLIDE_DURATION);
-        air_timer = MoveAttributeResolver.getInt(player, MoveAttribute.SLIDE_AIR_DURATION);
-        dap_times = MoveAttributeResolver.getInt(player, MoveAttribute.DAP_TIMES);
-        canDap = false;
-        dap_motion = 1;
         storedCameraType = options.getCameraType();
         NetworkHandler.CHANNEL.sendToServer(new TagMessage("slide", true));
         player.setSprinting(true);
         player.addTag("slide");
         Vec3 lookDirection = horizontalDirection(direction);
         player.startFallFlying();
-        player.setDeltaMovement(
-            player.getDeltaMovement().add(
-                    lookDirection.x * MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_START_BOOST),
-                    0,
-                    lookDirection.z * MoveAttributeResolver.getDouble(player, MoveAttribute.SLIDE_START_BOOST)
-            )
-        );
+        SlideMomentum.begin(player, lookDirection);
         options.keyShift.setDown(true);
         player.playSound(
                 SoundEvents.GENERIC_SMALL_FALL,
-                0.5f,  // 音量
-                0.8f   // 音调
+                0.5f,
+                0.8f
         );
     }
     private static Vec3 horizontalDirection(Vec3 direction) {
@@ -225,11 +157,8 @@ public class SlideEvent {
         Minecraft.getInstance().options.keyShift.setDown(false);
         player.setShiftKeyDown(false);
         player.stopFallFlying();
+        SlideMomentum.end(player);
         if (!player.getTags().contains("craw")) player.setSprinting(true);
-        if (player.isInWater()) {
-            Vec3 motion = player.getDeltaMovement();
-            player.setDeltaMovement(motion.x, 0, motion.z);
-        }
         player.removeTag("slide");
         cooldown = MoveAttributeResolver.getInt(player, MoveAttribute.SLIDE_COOLDOWN);
     }
@@ -243,17 +172,8 @@ public class SlideEvent {
     public static boolean canSlide(Player player) {
         return player.isSprinting() && player.onGround() && !player.isInWater() && !player.isFallFlying() && player.isLocalPlayer() && !Minecraft.getInstance().options.keyJump.isDown() && Config.enable("Slide");
     }
-    public static boolean canRefreshDap(Player player) {
-        return player.getTags().contains("slide") && Config.enable("Dap") && canDap && !dap_refreshed;
-    }
     private static void handleJumpPress(Player player) {
-        if (player.getTags().contains("slide")) {
-            if (canRefreshDap(player)) {
-                dap_refreshed = true;
-                dap_times++;
-            }
-            else cancel(player);
-        }
+        if (player.getTags().contains("slide")) cancel(player);
     }
 
     private static void handleShiftPress(Player player) {
@@ -268,7 +188,6 @@ public class SlideEvent {
 
     private static void handleSlideShortcutPress(Player player) {
         if (!Config.enable("Shortcut")) return;
-        // 快捷键与潜行键相同时交给潜行键逻辑处理，避免重复触发或绕过双击判定。
         if (ModKeyBindings.SLIDE_SHORTCUT.getKey().equals(Minecraft.getInstance().options.keyShift.getKey())) return;
         if (canSlide(player) && !player.getTags().contains("craw")) {
             startSlide(player);
