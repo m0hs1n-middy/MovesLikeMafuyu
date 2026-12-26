@@ -22,6 +22,7 @@ public class NetworkHandler {
         CHANNEL.registerMessage(packetId++, KnockMessage.class, KnockMessage::encode, KnockMessage::decode, KnockMessage::handle);
         CHANNEL.registerMessage(packetId++, MoveAttributesMessage.class, MoveAttributesMessage::encode, MoveAttributesMessage::decode, MoveAttributesMessage::handle);
         CHANNEL.registerMessage(packetId++, SwimmingBoostMessage.class, SwimmingBoostMessage::encode, SwimmingBoostMessage::decode, SwimmingBoostMessage::handle);
+        CHANNEL.registerMessage(packetId++, MoveStateMessage.class, MoveStateMessage::encode, MoveStateMessage::decode, MoveStateMessage::handle);
     }
 
 }
