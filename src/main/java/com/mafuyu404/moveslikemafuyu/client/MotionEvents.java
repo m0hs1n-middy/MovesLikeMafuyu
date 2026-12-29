@@ -2,7 +2,9 @@ package com.mafuyu404.moveslikemafuyu.client;
 
 import com.mafuyu404.moveslikemafuyu.Config;
 import com.mafuyu404.moveslikemafuyu.MovesLikeMafuyu;
+import com.mafuyu404.moveslikemafuyu.compat.TacticalSprintCompat;
 import com.mafuyu404.moveslikemafuyu.event.SlideEvent;
+import com.mafuyu404.moveslikemafuyu.mixin.LivingEntityInvoker;
 import com.mafuyu404.moveslikemafuyu.motion.Locomotion;
 import com.mafuyu404.moveslikemafuyu.motion.LocomotionDriver;
 import com.mafuyu404.moveslikemafuyu.motion.Mantle;
@@ -28,6 +30,10 @@ public final class MotionEvents {
     private static final double DIVE_LIFT = 0.34;
     private static final double MIN_DIVE_SPEED = 0.22;
     private static final double MIN_QUEUE_SPEED = 0.2;
+    private static final int JUMP_BUFFER_TICKS = 3;
+    private static final int COYOTE_TICKS = 2;
+    private static final long TACTICAL_DOUBLE_TAP_MS = 300;
+    private static final int TACTICAL_PREDICT_TICKS = 10;
 
     private static boolean wasOnGround = true;
     private static double airVerticalSpeed;
@@ -36,6 +42,11 @@ public final class MotionEvents {
     private static boolean diving;
     private static KeyMapping crawlKey;
     private static boolean crawlKeySearched;
+    private static int jumpBuffer;
+    private static int coyote;
+    private static boolean sprintWasDown;
+    private static long lastSprintPress;
+    private static int tacticalPredict;
 
     private MotionEvents() {
     }
@@ -50,11 +61,14 @@ public final class MotionEvents {
         Mantle.tickCooldown();
         if (diveCooldown > 0) diveCooldown--;
         if (slideQueue > 0) slideQueue--;
+        if (jumpBuffer > 0) jumpBuffer--;
+        if (coyote > 0) coyote--;
         boolean ground = player.onGround();
         boolean sliding = player.getTags().contains("slide");
         if (ground && !wasOnGround) landed(player, sliding);
         if (!ground) {
             double vy = player.getDeltaMovement().y;
+            if (wasOnGround && vy <= 0.05 && !sliding && !Mantle.active()) coyote = COYOTE_TICKS;
             if (wasOnGround && vy > 0.3 && !Mantle.active()) MotionCamera.takeoff();
             airVerticalSpeed = vy;
             if (Minecraft.getInstance().options.keyJump.isDown() && !sliding && Mantle.tryStart(player, true)) mantleStarted(player);
@@ -107,11 +121,49 @@ public final class MotionEvents {
         } else if (heavy) {
             player.setDeltaMovement(motion.x * Locomotion.HEAVY_LANDING_KEEP, motion.y, motion.z * Locomotion.HEAVY_LANDING_KEEP);
         }
+        if (!queued && jumpBuffer > 0 && !player.getTags().contains("slide") && !Minecraft.getInstance().options.keyJump.isDown()) {
+            jumpBuffer = 0;
+            ((LivingEntityInvoker) player).moveslikemafuyu$jumpFromGround();
+        }
         MotionCamera.land(airVerticalSpeed, heavy);
     }
 
     private static void onJumpPress(LocalPlayer player) {
-        if (player.onGround() && !player.getTags().contains("slide") && Mantle.tryStart(player, false)) mantleStarted(player);
+        if (player.getTags().contains("slide") || Mantle.active()) return;
+        if (player.onGround()) {
+            if (Mantle.tryStart(player, false)) mantleStarted(player);
+            return;
+        }
+        if (coyote > 0 && !player.isInWater() && !player.onClimbable()) {
+            coyote = 0;
+            ((LivingEntityInvoker) player).moveslikemafuyu$jumpFromGround();
+            return;
+        }
+        jumpBuffer = JUMP_BUFFER_TICKS;
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (player == null) {
+            tacticalPredict = 0;
+            LocomotionDriver.predictTactical(1);
+            return;
+        }
+        boolean down = minecraft.options.keySprint.isDown();
+        if (down && !sprintWasDown) {
+            long now = System.currentTimeMillis();
+            if (now - lastSprintPress <= TACTICAL_DOUBLE_TAP_MS) tacticalPredict = TACTICAL_PREDICT_TICKS;
+            lastSprintPress = now;
+        }
+        sprintWasDown = down;
+        if (tacticalPredict > 0) {
+            tacticalPredict--;
+            if (!down || TacticalSprintCompat.active(player) || !TacticalSprintCompat.hasStamina(player)) tacticalPredict = 0;
+        }
+        LocomotionDriver.predictTactical(tacticalPredict > 0 ? TacticalSprintCompat.multiplier() : 1);
     }
 
     private static void onCrouchPress(LocalPlayer player) {

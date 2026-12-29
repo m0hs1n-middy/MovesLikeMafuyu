@@ -1,17 +1,12 @@
 package com.mafuyu404.moveslikemafuyu.event;
 
+import com.mafuyu404.moveslikemafuyu.compat.TacticalSprintCompat;
 import com.mafuyu404.moveslikemafuyu.motion.Locomotion;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.UUID;
-
 public final class SlideMomentum {
-    private static final UUID TACTICAL_SPRINT_MODIFIER = UUID.fromString("a1b2c3d4-e5f6-7890-abcd-ef1234567890");
-
     private static final int FULL_RUN_UP_TICKS = 30;
     private static final int RUN_UP_LOSS_PER_IDLE_TICK = 4;
     private static final double RUNNING_SPEED_THRESHOLD = 0.15;
@@ -24,6 +19,7 @@ public final class SlideMomentum {
     private static boolean active;
     private static Vec3 direction = Vec3.ZERO;
     private static double speed;
+    private static double startSpeed;
     private static double endSpeed;
     private static double lastY;
     private static int elapsedTicks;
@@ -41,7 +37,8 @@ public final class SlideMomentum {
     public static void begin(Player player, Vec3 lookDirection) {
         double entry = horizontalSpeed(player);
         double charge = runUpTicks / (double) FULL_RUN_UP_TICKS;
-        speed = Locomotion.slideStart(entry, charge, isTacticalSprinting(player));
+        startSpeed = Locomotion.slideStart(entry, charge, TacticalSprintCompat.active(player));
+        speed = Math.max(entry, Locomotion.SLIDE_MIN_START * 0.8);
         endSpeed = Locomotion.slideEnd(entry);
         direction = slideDirection(player, lookDirection);
         lastY = player.getY();
@@ -85,7 +82,9 @@ public final class SlideMomentum {
             elapsedTicks = Locomotion.SLIDE_MAX_TICKS;
             return;
         }
-        speed = Locomotion.slideStep(speed, dy, player.onGround());
+        speed = elapsedTicks < Locomotion.SLIDE_RAMP_TICKS
+                ? Locomotion.slideRamp(speed, startSpeed)
+                : Locomotion.slideStep(speed, dy, player.onGround());
         elapsedTicks++;
     }
 
@@ -99,11 +98,6 @@ public final class SlideMomentum {
         double limit = Math.toRadians(STEER_DEGREES_PER_TICK);
         double angle = current + Math.max(-limit, Math.min(limit, diff));
         direction = new Vec3(Math.cos(angle), 0, Math.sin(angle));
-    }
-
-    private static boolean isTacticalSprinting(Player player) {
-        AttributeInstance attribute = player.getAttribute(Attributes.MOVEMENT_SPEED);
-        return attribute != null && attribute.getModifier(TACTICAL_SPRINT_MODIFIER) != null;
     }
 
     private static Vec3 slideDirection(Player player, Vec3 lookDirection) {

@@ -9,6 +9,7 @@
     "AbstractArrowAccessor",
     "FireworkMixin",
     "HeartOfTheSeaFoodMixin",
+    "LivingEntityInvoker",
     "LivingEntityMixin",
     "MaidDodgeDimensionsMixin",
     "MaidDodgeTickMixin",

@@ -2,15 +2,15 @@ package com.mafuyu404.moveslikemafuyu.motion;
 
 public final class Locomotion {
     public static final double SPEED_SCALE = 2.4;
-    public static final double STRAFE = 0.92;
-    public static final double BACK = 0.78;
+    public static final double STRAFE = 0.97;
+    public static final double BACK = 0.82;
     public static final double CROUCH_FIX = 0.45 / 0.3;
 
-    static final double GROUND_ACCEL = 0.38;
+    static final double GROUND_ACCEL = 0.5;
     static final double GROUND_ACCEL_MIN = 0.012;
     static final double GROUND_OVERSPEED = 0.10;
     static final double CRAWL_OVERSPEED = 0.25;
-    static final double GROUND_TURN = 0.5;
+    static final double GROUND_TURN = 0.6;
     static final double GROUND_STOP = 0.5;
     static final double AIR_ACCEL = 0.08;
     static final double AIR_OVERSPEED = 0.025;
@@ -24,6 +24,8 @@ public final class Locomotion {
     public static final double SLIDE_MAX_START = 0.62;
     public static final double SLIDE_END = 0.15;
     public static final int SLIDE_MAX_TICKS = 40;
+    public static final int SLIDE_RAMP_TICKS = 3;
+    public static final double SLIDE_RAMP = 0.55;
 
     public static final double HEAVY_LANDING_VY = -0.75;
     public static final double HEAVY_LANDING_KEEP = 0.6;
@@ -96,6 +98,10 @@ public final class Locomotion {
     public static double jumpTakeoff(double speed, boolean sprinting, int ticksSinceLanding) {
         if (ticksSinceLanding < QUICK_HOP_TICKS) return speed * QUICK_HOP_KEEP;
         return sprinting ? speed + SPRINT_JUMP_BOOST : speed;
+    }
+
+    public static double slideRamp(double speed, double target) {
+        return speed + (target - speed) * SLIDE_RAMP;
     }
 
     public static double slideStep(double speed, double dy, boolean ground) {

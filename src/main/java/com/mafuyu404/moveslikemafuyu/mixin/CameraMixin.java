@@ -3,6 +3,7 @@ package com.mafuyu404.moveslikemafuyu.mixin;
 import com.mafuyu404.moveslikemafuyu.client.MotionCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
@@ -20,11 +21,17 @@ public abstract class CameraMixin {
     @Shadow
     public abstract Vec3 getPosition();
 
+    @Shadow
+    private float eyeHeight;
+
+    @Shadow
+    private float eyeHeightOld;
+
     @Inject(method = "setup", at = @At("TAIL"))
     private void moveslikemafuyu$motionOffset(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
         if (detached || entity != Minecraft.getInstance().player) return;
-        double offset = MotionCamera.frameOffset();
-        if (offset == 0) return;
+        double offset = MotionCamera.frameOffset(Mth.lerp(partialTick, eyeHeightOld, eyeHeight), entity.getEyeHeight());
+        if (Math.abs(offset) < 1.0E-5) return;
         Vec3 position = getPosition();
         setPosition(new Vec3(position.x, position.y - offset, position.z));
     }

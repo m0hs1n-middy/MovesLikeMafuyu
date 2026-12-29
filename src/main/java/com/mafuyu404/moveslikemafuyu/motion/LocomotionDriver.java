@@ -1,5 +1,6 @@
 package com.mafuyu404.moveslikemafuyu.motion;
 
+import com.mafuyu404.moveslikemafuyu.compat.TacticalSprintCompat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.MoverType;
@@ -16,6 +17,7 @@ public final class LocomotionDriver {
 
     private static int ticksSinceLanding = 100;
     private static Vec3 jumpHorizontal;
+    private static double tacticalPrediction = 1;
 
     private LocomotionDriver() {
     }
@@ -46,6 +48,7 @@ public final class LocomotionDriver {
     public static double topSpeed(Player player) {
         double top = player.getAttributeValue(Attributes.MOVEMENT_SPEED) * Locomotion.SPEED_SCALE;
         if (player.isCrouching() && !player.isVisuallyCrawling()) top *= Locomotion.CROUCH_FIX;
+        if (tacticalPrediction > 1 && player.isSprinting() && !TacticalSprintCompat.active(player)) top *= tacticalPrediction;
         return top;
     }
 
@@ -72,6 +75,10 @@ public final class LocomotionDriver {
 
     public static void tick(boolean onGround) {
         if (onGround && ticksSinceLanding < 100) ticksSinceLanding++;
+    }
+
+    public static void predictTactical(double multiplier) {
+        tacticalPrediction = multiplier;
     }
 
     public static void landed() {
