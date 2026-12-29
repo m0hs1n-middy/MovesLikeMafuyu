@@ -6,7 +6,9 @@ import com.mafuyu404.moveslikemafuyu.capability.MoveAttribute;
 import com.mafuyu404.moveslikemafuyu.capability.MoveAttributeResolver;
 import com.mafuyu404.moveslikemafuyu.client.ModKeyBindings;
 import com.mafuyu404.moveslikemafuyu.compat.KeyPrompts;
+import com.mafuyu404.moveslikemafuyu.client.MotionCamera;
 import com.mafuyu404.moveslikemafuyu.network.KnockMessage;
+import com.mafuyu404.moveslikemafuyu.network.MoveActionMessage;
 import com.mafuyu404.moveslikemafuyu.network.NetworkHandler;
 import com.mafuyu404.moveslikemafuyu.network.TagMessage;
 import com.mafuyu404.moveslikemafuyu.util.KeyInputHelper;
@@ -33,6 +35,7 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = MovesLikeMafuyu.MODID, value = Dist.CLIENT)
 public class SlideEvent {
     public static int cooldown;
+    private static final int SLIDE_CANCEL_MIN_TICKS = 3;
     private static long lastKnockTime = 0;
     private static long lastShiftPressTime;
     private static CameraType storedCameraType;
@@ -152,6 +155,10 @@ public class SlideEvent {
         }
         return horizontal.lengthSqr() < 1.0E-6 ? new Vec3(0, 0, 1) : horizontal.normalize();
     }
+    public static void endSlide(Player player) {
+        if (player.getTags().contains("slide")) cancel(player);
+    }
+
     private static void cancel(Player player) {
         NetworkHandler.CHANNEL.sendToServer(new TagMessage("slide", false));
         Minecraft.getInstance().options.keyShift.setDown(false);
@@ -178,6 +185,15 @@ public class SlideEvent {
 
     private static void handleShiftPress(Player player) {
         long currentTime = System.currentTimeMillis();
+        if (player.getTags().contains("slide")) {
+            if (SlideMomentum.elapsed() >= SLIDE_CANCEL_MIN_TICKS) {
+                cancel(player);
+                MotionCamera.slideCancel();
+                NetworkHandler.CHANNEL.sendToServer(new MoveActionMessage(MoveActionMessage.SLIDE_CANCEL));
+            }
+            lastShiftPressTime = currentTime;
+            return;
+        }
         boolean doubleTapSlide = !Config.enable("SlideDoubleTapTrigger")
                 || currentTime - lastShiftPressTime < MoveAttributeResolver.getInt(player, MoveAttribute.CRAW_DOUBLE_PRESS_DELAY);
         if (canSlide(player) && doubleTapSlide) {

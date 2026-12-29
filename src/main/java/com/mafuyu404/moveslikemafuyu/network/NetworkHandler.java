@@ -6,7 +6,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public class NetworkHandler {
-    private static final String PROTOCOL = "1.0";
+    private static final String PROTOCOL = "1.1";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MovesLikeMafuyu.MODID, "sync_data"),
             () -> PROTOCOL,
@@ -23,6 +23,7 @@ public class NetworkHandler {
         CHANNEL.registerMessage(packetId++, MoveAttributesMessage.class, MoveAttributesMessage::encode, MoveAttributesMessage::decode, MoveAttributesMessage::handle);
         CHANNEL.registerMessage(packetId++, SwimmingBoostMessage.class, SwimmingBoostMessage::encode, SwimmingBoostMessage::decode, SwimmingBoostMessage::handle);
         CHANNEL.registerMessage(packetId++, MoveStateMessage.class, MoveStateMessage::encode, MoveStateMessage::decode, MoveStateMessage::handle);
+        CHANNEL.registerMessage(packetId++, MoveActionMessage.class, MoveActionMessage::encode, MoveActionMessage::decode, MoveActionMessage::handle);
     }
 
 }

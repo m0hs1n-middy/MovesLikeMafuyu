@@ -1,5 +1,6 @@
 package com.mafuyu404.moveslikemafuyu.event;
 
+import com.mafuyu404.moveslikemafuyu.motion.Locomotion;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -11,19 +12,10 @@ import java.util.UUID;
 public final class SlideMomentum {
     private static final UUID TACTICAL_SPRINT_MODIFIER = UUID.fromString("a1b2c3d4-e5f6-7890-abcd-ef1234567890");
 
-    private static final int FULL_RUN_UP_TICKS = 40;
+    private static final int FULL_RUN_UP_TICKS = 30;
     private static final int RUN_UP_LOSS_PER_IDLE_TICK = 4;
     private static final double RUNNING_SPEED_THRESHOLD = 0.15;
-
-    private static final double MIN_DISTANCE = 3.0;
-    private static final double MAX_SPRINT_DISTANCE = 7.0;
-    private static final double MAX_TACTICAL_DISTANCE = 10.0;
-
-    private static final double SPRINT_START_SPEED_MIN = 0.34;
-    private static final double SPRINT_START_SPEED_MAX = 0.44;
-    private static final double TACTICAL_START_SPEED_MIN = 0.42;
-    private static final double TACTICAL_START_SPEED_MAX = 0.58;
-    private static final double END_SPEED = 0.10;
+    private static final double STEER_DEGREES_PER_TICK = 1.6;
 
     private static final double GRAVITY = 0.08;
     private static final double AIR_DRAG = 0.98;
@@ -31,8 +23,9 @@ public final class SlideMomentum {
     private static int runUpTicks;
     private static boolean active;
     private static Vec3 direction = Vec3.ZERO;
-    private static double startSpeed;
-    private static int totalTicks;
+    private static double speed;
+    private static double endSpeed;
+    private static double lastY;
     private static int elapsedTicks;
 
     private SlideMomentum() {
@@ -46,15 +39,13 @@ public final class SlideMomentum {
     }
 
     public static void begin(Player player, Vec3 lookDirection) {
+        double entry = horizontalSpeed(player);
         double charge = runUpTicks / (double) FULL_RUN_UP_TICKS;
-        boolean tactical = isTacticalSprinting(player);
-        double distance = lerp(charge, MIN_DISTANCE, tactical ? MAX_TACTICAL_DISTANCE : MAX_SPRINT_DISTANCE);
-        startSpeed = tactical
-                ? lerp(charge, TACTICAL_START_SPEED_MIN, TACTICAL_START_SPEED_MAX)
-                : lerp(charge, SPRINT_START_SPEED_MIN, SPRINT_START_SPEED_MAX);
-        totalTicks = Math.max(2, (int) Math.round(2 * distance / (startSpeed + END_SPEED)));
-        elapsedTicks = 0;
+        speed = Locomotion.slideStart(entry, charge, isTacticalSprinting(player));
+        endSpeed = Locomotion.slideEnd(entry);
         direction = slideDirection(player, lookDirection);
+        lastY = player.getY();
+        elapsedTicks = 0;
         runUpTicks = 0;
         active = true;
     }
@@ -63,7 +54,7 @@ public final class SlideMomentum {
         if (!active) return;
         active = false;
         Vec3 motion = player.getDeltaMovement();
-        player.setDeltaMovement(direction.x * END_SPEED, motion.y, direction.z * END_SPEED);
+        player.setDeltaMovement(direction.x * speed, motion.y, direction.z * speed);
         runUpTicks = 0;
     }
 
@@ -72,28 +63,47 @@ public final class SlideMomentum {
     }
 
     public static boolean finished() {
-        return elapsedTicks >= totalTicks;
+        return elapsedTicks >= Locomotion.SLIDE_MAX_TICKS || speed <= endSpeed;
+    }
+
+    public static int elapsed() {
+        return elapsedTicks;
     }
 
     public static void travel(Player player) {
-        double speed = speedAt(elapsedTicks);
+        steer(player);
         Vec3 step = new Vec3(direction.x * speed, player.getDeltaMovement().y, direction.z * speed);
         player.setDeltaMovement(step);
         player.move(MoverType.SELF, step);
         Vec3 after = player.getDeltaMovement();
         double gravity = player.isNoGravity() ? 0 : GRAVITY;
         player.setDeltaMovement(after.x, (after.y - gravity) * AIR_DRAG, after.z);
-        elapsedTicks = player.horizontalCollision ? totalTicks : elapsedTicks + 1;
+        double dy = player.getY() - lastY;
+        lastY = player.getY();
+        if (player.horizontalCollision) {
+            speed = Math.min(speed, endSpeed);
+            elapsedTicks = Locomotion.SLIDE_MAX_TICKS;
+            return;
+        }
+        speed = Locomotion.slideStep(speed, dy, player.onGround());
+        elapsedTicks++;
     }
 
-    static double speedAt(int tick) {
-        double progress = Math.min(1.0, tick / (double) (totalTicks - 1));
-        return lerp(progress, startSpeed, END_SPEED);
+    private static void steer(Player player) {
+        if (player.zza <= 0.1f) return;
+        Vec3 look = player.getLookAngle();
+        if (look.x * look.x + look.z * look.z < 1.0E-6) return;
+        double current = Math.atan2(direction.z, direction.x);
+        double wanted = Math.atan2(look.z, look.x);
+        double diff = Math.atan2(Math.sin(wanted - current), Math.cos(wanted - current));
+        double limit = Math.toRadians(STEER_DEGREES_PER_TICK);
+        double angle = current + Math.max(-limit, Math.min(limit, diff));
+        direction = new Vec3(Math.cos(angle), 0, Math.sin(angle));
     }
 
     private static boolean isTacticalSprinting(Player player) {
-        AttributeInstance speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
-        return speed != null && speed.getModifier(TACTICAL_SPRINT_MODIFIER) != null;
+        AttributeInstance attribute = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        return attribute != null && attribute.getModifier(TACTICAL_SPRINT_MODIFIER) != null;
     }
 
     private static Vec3 slideDirection(Player player, Vec3 lookDirection) {
@@ -106,9 +116,5 @@ public final class SlideMomentum {
     private static double horizontalSpeed(Player player) {
         Vec3 motion = player.getDeltaMovement();
         return Math.sqrt(motion.x * motion.x + motion.z * motion.z);
-    }
-
-    private static double lerp(double t, double from, double to) {
-        return from + (to - from) * t;
     }
 }

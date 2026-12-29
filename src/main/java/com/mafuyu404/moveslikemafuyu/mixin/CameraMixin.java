@@ -1,0 +1,31 @@
+package com.mafuyu404.moveslikemafuyu.mixin;
+
+import com.mafuyu404.moveslikemafuyu.client.MotionCamera;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(Camera.class)
+public abstract class CameraMixin {
+    @Shadow
+    protected abstract void setPosition(Vec3 position);
+
+    @Shadow
+    public abstract Vec3 getPosition();
+
+    @Inject(method = "setup", at = @At("TAIL"))
+    private void moveslikemafuyu$motionOffset(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
+        if (detached || entity != Minecraft.getInstance().player) return;
+        double offset = MotionCamera.frameOffset();
+        if (offset == 0) return;
+        Vec3 position = getPosition();
+        setPosition(new Vec3(position.x, position.y - offset, position.z));
+    }
+}
