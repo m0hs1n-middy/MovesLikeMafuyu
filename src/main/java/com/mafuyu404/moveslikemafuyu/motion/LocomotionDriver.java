@@ -65,12 +65,21 @@ public final class LocomotionDriver {
         jumpHorizontal = null;
         double speed = before.horizontalDistance();
         Vec3 motion = player.getDeltaMovement();
-        if (speed < 1.0E-4) {
-            player.setDeltaMovement(0, motion.y, 0);
+        double up = motion.y > 0 ? motion.y * Locomotion.JUMP_POWER_SCALE : motion.y;
+        boolean forward = player.zza > 0.1f;
+        Vec3 direction;
+        if (speed > 0.05) {
+            direction = new Vec3(before.x / speed, 0, before.z / speed);
+        } else if (forward) {
+            Vec3 look = player.getLookAngle();
+            Vec3 flat = new Vec3(look.x, 0, look.z);
+            direction = flat.lengthSqr() > 1.0E-6 ? flat.normalize() : Vec3.ZERO;
+        } else {
+            player.setDeltaMovement(before.x, up, before.z);
             return;
         }
-        double scale = Locomotion.jumpTakeoff(speed, player.isSprinting(), ticksSinceLanding) / speed;
-        player.setDeltaMovement(before.x * scale, motion.y, before.z * scale);
+        double next = Locomotion.jumpTakeoff(speed, forward, ticksSinceLanding);
+        player.setDeltaMovement(direction.x * next, up, direction.z * next);
     }
 
     public static void tick(boolean onGround) {

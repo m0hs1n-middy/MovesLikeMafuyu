@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
 
 public final class Mantle {
     private static final double GROUND_RISE = 2.3;
-    private static final double AIR_RISE = 1.5;
+    private static final double AIR_RISE = 1.2;
     private static final double GROUND_MIN_RISE = 0.6;
     private static final double AIR_MIN_RISE = 0.1;
     private static final double SCAN_STEP = 0.05;

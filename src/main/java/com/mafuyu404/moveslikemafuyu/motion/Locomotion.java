@@ -1,8 +1,8 @@
 package com.mafuyu404.moveslikemafuyu.motion;
 
 public final class Locomotion {
-    public static final double SPEED_SCALE = 2.4;
-    public static final double STRAFE = 0.97;
+    public static final double SPEED_SCALE = 2.7;
+    public static final double STRAFE = 1.0;
     public static final double BACK = 0.82;
     public static final double CROUCH_FIX = 0.45 / 0.3;
 
@@ -30,7 +30,8 @@ public final class Locomotion {
     public static final double HEAVY_LANDING_VY = -0.75;
     public static final double HEAVY_LANDING_KEEP = 0.6;
     public static final int QUICK_HOP_TICKS = 4;
-    public static final double SPRINT_JUMP_BOOST = 0.05;
+    public static final double FORWARD_JUMP_BOOST = 0.09;
+    public static final double JUMP_POWER_SCALE = 0.48 / 0.42;
     public static final double QUICK_HOP_KEEP = 0.9;
 
     private Locomotion() {
@@ -95,9 +96,9 @@ public final class Locomotion {
         return Math.max(SLIDE_END, entrySpeed * 0.6);
     }
 
-    public static double jumpTakeoff(double speed, boolean sprinting, int ticksSinceLanding) {
+    public static double jumpTakeoff(double speed, boolean forward, int ticksSinceLanding) {
         if (ticksSinceLanding < QUICK_HOP_TICKS) return speed * QUICK_HOP_KEEP;
-        return sprinting ? speed + SPRINT_JUMP_BOOST : speed;
+        return forward ? speed + FORWARD_JUMP_BOOST : speed;
     }
 
     public static double slideRamp(double speed, double target) {
