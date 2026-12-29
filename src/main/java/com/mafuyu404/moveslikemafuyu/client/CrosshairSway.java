@@ -13,8 +13,9 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = MovesLikeMafuyu.MODID, value = Dist.CLIENT)
 public final class CrosshairSway {
-    private static final double PIXELS_PER_DEGREE_PER_SECOND = 0.009;
-    private static final double MAX_PIXELS = 5.0;
+    private static final double PIXELS_PER_DEGREE_PER_SECOND = 0.016;
+    private static final double MAX_PIXELS = 9.0;
+    private static final float SIZE = 1.2f;
     private static final double SPRING = 260;
     private static final double DAMPING = 24;
 
@@ -37,9 +38,12 @@ public final class CrosshairSway {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
         update(player, event.getPartialTick());
-        if (Math.abs(x) < 0.05 && Math.abs(y) < 0.05) return;
+        float cx = event.getWindow().getGuiScaledWidth() / 2f;
+        float cy = event.getWindow().getGuiScaledHeight() / 2f;
         event.getGuiGraphics().pose().pushPose();
-        event.getGuiGraphics().pose().translate(x, y, 0);
+        event.getGuiGraphics().pose().translate(cx + x, cy + y, 0);
+        event.getGuiGraphics().pose().scale(SIZE, SIZE, 1);
+        event.getGuiGraphics().pose().translate(-cx, -cy, 0);
         pushed = true;
     }
 
