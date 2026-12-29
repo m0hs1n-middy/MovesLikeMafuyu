@@ -196,7 +196,7 @@ public final class MotionEvents {
     }
 
     private static void mantleStarted(LocalPlayer player) {
-        MotionCamera.mantle();
+        if (!Mantle.vaulting()) MotionCamera.mantle();
         player.playSound(SoundEvents.ARMOR_EQUIP_LEATHER, 0.5f, Mantle.vaulting() ? 1.4f : 1.15f);
     }
 

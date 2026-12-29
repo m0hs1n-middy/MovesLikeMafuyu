@@ -10,8 +10,9 @@ import net.minecraft.world.phys.Vec3;
 public final class Mantle {
     private static final double GROUND_RISE = 2.3;
     private static final double AIR_RISE = 1.2;
-    private static final double GROUND_MIN_RISE = 0.6;
-    private static final double AIR_MIN_RISE = 0.1;
+    private static final double GROUND_MIN_RISE = 1.2;
+    private static final double AIR_MIN_RISE = 0.6;
+    private static final double AIR_MAX_RISING_SPEED = 0.15;
     private static final double SCAN_STEP = 0.05;
     private static final double NEAR = 0.3;
     private static final double REACH = 0.75;
@@ -53,6 +54,7 @@ public final class Mantle {
 
     public static boolean tryStart(Player player, boolean airborne) {
         if (active || cooldown > 0 || !allowed(player) || player.zza <= 0.1f) return false;
+        if (airborne && player.getDeltaMovement().y > AIR_MAX_RISING_SPEED) return false;
         Vec3 look = player.getLookAngle();
         Vec3 facing = new Vec3(look.x, 0, look.z);
         if (facing.lengthSqr() < 1.0E-6) return false;

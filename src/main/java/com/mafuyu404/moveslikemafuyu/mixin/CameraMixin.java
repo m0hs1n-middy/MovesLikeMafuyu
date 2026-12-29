@@ -30,9 +30,9 @@ public abstract class CameraMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void moveslikemafuyu$motionOffset(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
         if (detached || entity != Minecraft.getInstance().player) return;
-        double offset = MotionCamera.frameOffset(Mth.lerp(partialTick, eyeHeightOld, eyeHeight), entity.getEyeHeight());
-        if (Math.abs(offset) < 1.0E-5) return;
         Vec3 position = getPosition();
+        double offset = MotionCamera.frameOffset(position.y, Mth.lerp(partialTick, eyeHeightOld, eyeHeight), entity.getEyeHeight());
+        if (Math.abs(offset) < 1.0E-5) return;
         setPosition(new Vec3(position.x, position.y - offset, position.z));
     }
 }

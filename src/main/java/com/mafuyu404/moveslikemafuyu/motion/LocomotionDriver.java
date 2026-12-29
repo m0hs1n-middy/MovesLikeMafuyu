@@ -18,6 +18,12 @@ public final class LocomotionDriver {
     private static int ticksSinceLanding = 100;
     private static Vec3 jumpHorizontal;
     private static double tacticalPrediction = 1;
+    private static final int BLOCKED_MEMORY_TICKS = 6;
+    private static final double MIN_BLOCKED_SPEED = 0.08;
+    private static final double BLOCKED_ALIGNMENT = 0.5;
+    private static double blockedX;
+    private static double blockedZ;
+    private static int blockedTicks;
 
     private LocomotionDriver() {
     }
@@ -36,13 +42,41 @@ public final class LocomotionDriver {
         double[] wish = Locomotion.wish(input.x, input.z, player.getYRot(), topSpeed(player));
         Vec3 motion = player.getDeltaMovement();
         double[] next = Locomotion.step(motion.x, motion.z, wish[0], wish[1], ground, player.isVisuallyCrawling());
+        next = restoreBlocked(next, wish);
         player.setDeltaMovement(next[0], motion.y, next[1]);
         player.move(MoverType.SELF, player.getDeltaMovement());
+        rememberBlocked(player, next);
         Vec3 after = player.getDeltaMovement();
         double y = after.y;
         if (!player.isNoGravity()) y -= gravity(player);
         player.setDeltaMovement(after.x, y * 0.98, after.z);
         player.calculateEntityAnimation(false);
+    }
+
+    private static double[] restoreBlocked(double[] next, double[] wish) {
+        if (blockedTicks <= 0) return next;
+        blockedTicks--;
+        double remembered = Math.hypot(blockedX, blockedZ);
+        double wishSpeed = Math.hypot(wish[0], wish[1]);
+        double now = Math.hypot(next[0], next[1]);
+        if (wishSpeed < 1.0E-4 || remembered <= now) return next;
+        double alignment = (blockedX * wish[0] + blockedZ * wish[1]) / (remembered * wishSpeed);
+        if (alignment < BLOCKED_ALIGNMENT) {
+            blockedTicks = 0;
+            return next;
+        }
+        return new double[]{blockedX, blockedZ};
+    }
+
+    private static void rememberBlocked(Player player, double[] wanted) {
+        if (!player.horizontalCollision) return;
+        double speed = Math.hypot(wanted[0], wanted[1]);
+        if (speed < MIN_BLOCKED_SPEED) return;
+        if (blockedTicks <= 0 || speed >= Math.hypot(blockedX, blockedZ)) {
+            blockedX = wanted[0];
+            blockedZ = wanted[1];
+        }
+        blockedTicks = BLOCKED_MEMORY_TICKS;
     }
 
     public static double topSpeed(Player player) {

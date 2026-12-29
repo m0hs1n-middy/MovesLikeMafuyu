@@ -6,8 +6,10 @@ import net.minecraft.world.phys.Vec3;
 public final class MotionCamera {
     private static final double SPRING = 170;
     private static final double DAMPING = 18;
-    private static final double STEP_DECAY = 16;
-    private static final double MAX_STEP = 0.7;
+    private static final double STEP_FOLLOW = 14;
+    private static final double STEP_RELEASE = 30;
+    private static final double MAX_STEP = 0.6;
+    private static final int STEP_TICKS = 8;
     private static final float SLIDE_ROLL = 3.2f;
     private static final float MANTLE_ROLL = -2.0f;
     private static final float STRAFE_ROLL = 1.5f;
@@ -18,7 +20,9 @@ public final class MotionCamera {
     private static final double MANTLE_FOV = 1.02;
     private static final double DIVE_FOV = 1.05;
 
-    private static double step;
+    private static double stepLag;
+    private static double smoothFeet = Double.NaN;
+    private static int stepTicks;
     private static double dip;
     private static double dipVelocity;
     private static float roll;
@@ -37,9 +41,14 @@ public final class MotionCamera {
     public static void tick(LocalPlayer player, boolean sliding, boolean mantling, boolean diving) {
         double y = player.getY();
         boolean ground = player.onGround();
-        if (!Double.isNaN(lastY) && lastGround && ground && !mantling && !sliding) {
+        if (!ground || mantling) {
+            stepTicks = 0;
+        } else if (stepTicks > 0) {
+            stepTicks--;
+        }
+        if (!Double.isNaN(lastY) && lastGround && ground && !mantling) {
             double dy = y - lastY;
-            if (dy > 0.2 && dy < 0.66) step = Math.min(MAX_STEP, step + dy);
+            if (dy > 0.2 && dy < 0.66) stepTicks = STEP_TICKS;
         }
         lastY = y;
         lastGround = ground;
@@ -75,7 +84,7 @@ public final class MotionCamera {
         dipVelocity -= 0.35;
     }
 
-    public static double frameOffset(double vanillaEye, double targetEye) {
+    public static double frameOffset(double cameraY, double vanillaEye, double targetEye) {
         long now = System.nanoTime();
         double dt = lastNanos == 0 ? 0 : Math.min(0.05, (now - lastNanos) / 1.0E9);
         lastNanos = now;
@@ -86,8 +95,16 @@ public final class MotionCamera {
         double omega = targetEye < eye ? EYE_DOWN : EYE_UP;
         eyeVelocity += (omega * omega * (targetEye - eye) - 2 * omega * eyeVelocity) * dt;
         eye += eyeVelocity * dt;
-        step *= Math.exp(-dt * STEP_DECAY);
-        if (step < 1.0E-4) step = 0;
+        double feet = cameraY - vanillaEye;
+        if (Double.isNaN(smoothFeet) || Math.abs(feet - smoothFeet) > 1.5) smoothFeet = feet;
+        if (stepTicks > 0) {
+            stepLag = Math.max(0, feet - smoothFeet) * Math.exp(-dt * STEP_FOLLOW);
+        } else {
+            stepLag *= Math.exp(-dt * STEP_RELEASE);
+        }
+        stepLag = Math.min(MAX_STEP, stepLag);
+        if (stepLag < 1.0E-4) stepLag = 0;
+        smoothFeet = feet - stepLag;
         dipVelocity += (-SPRING * dip - DAMPING * dipVelocity) * dt;
         dip += dipVelocity * dt;
         if (Math.abs(dip) < 1.0E-4 && Math.abs(dipVelocity) < 1.0E-3) {
@@ -96,7 +113,7 @@ public final class MotionCamera {
         }
         roll += (rollTarget - roll) * (float) (1 - Math.exp(-dt * 9));
         fov += (fovTarget - fov) * (1 - Math.exp(-dt * 8));
-        return Math.max(-0.3, Math.min(0.8, step + dip)) + (vanillaEye - eye);
+        return stepLag + Math.max(-0.3, Math.min(0.3, dip)) + (vanillaEye - eye);
     }
 
     public static float roll() {
